@@ -241,6 +241,7 @@ class HomeActivity : Activity() {
     override fun onStop() {
         super.onStop(); away = true
         rain.pause(); snow.pause(); shelf.snowPause(true)
+        main.removeCallbacks(nextScene)   // no scene changes while away: one right after coming back read as a glitch
         // while away the dock and the cards wait below the screen (and the corners above it), so
         // coming back they rise in over the scene instead of appearing on an empty screen
         tuck()
@@ -262,6 +263,7 @@ class HomeActivity : Activity() {
         away = false
         glassDirty()
         rain.resume(); snow.resume(); shelf.snowPause(false)
+        main.removeCallbacks(nextScene); if (scenes.size > 1) main.postDelayed(nextScene, store.sceneMs)
         Trakt.onChange = { main.post { refresh(); settings?.traktChanged() } }
         WatchLog.onChange = { main.post { refresh() } }
         refresh(); refreshWeather(); askRoom()

@@ -57,8 +57,12 @@
       if (k < steps) setTimeout(step, ms / steps);
     })();
   }
+  // Only the newest picture counts: one that arrives while another is still being taken in waits,
+  // and a newer one still replaces it, so a backlog is never shown picture by picture.
+  var waiting = null;
   window.rainBackground = function (url, fadeMs) {
-    var job = (building || Promise.resolve()).then(function () { return load(url); }).then(function (img) {
+    if (building) { waiting = [url, fadeMs]; return building; }
+    var job = load(url).then(function (img) {
       if (!fx) {
         var s = size(); canvas.width = s[0]; canvas.height = s[1];
         var d = s[0] / 1920;   // the dashboard's numbers are for one pixel of a 1920-wide screen
@@ -80,7 +84,11 @@
       if (fadeMs > 0 && from) { crossfade(from, img, fadeMs); return; }
       fading++;
       return fx.setBackground(img);
-    }).catch(function (e) { try { TVRain.failed(String(e && e.message || e)); } catch (x) {} });
+    }).catch(function (e) { try { TVRain.failed(String(e && e.message || e)); } catch (x) {} })
+      .then(function () {
+        building = null;
+        if (waiting) { var w = waiting; waiting = null; window.rainBackground(w[0], w[1]); }
+      });
     building = job;
     return job;
   };

@@ -94,8 +94,15 @@ class RainLayer(private val home: HomeActivity) : FrameLayout(home) {
     }
 
     /** The home went away (another app) or came back: the rain's own clock stops and starts with it. */
-    fun pause() { web?.let { it.onPause(); it.pauseTimers() } }
-    fun resume() { web?.let { it.resumeTimers(); it.onResume() }; if (on) again() }
+    fun pause() { away = true; main.removeCallbacks(rebuild); web?.let { it.onPause(); it.pauseTimers() } }
+    fun resume() {
+        away = false; web?.let { it.resumeTimers(); it.onResume() }
+        // the picture it last had is from before: a new one now, not after the usual wait
+        if (on && pageUp) { main.removeCallbacks(rebuild); main.post(rebuild) }
+    }
+    /** Another app is in front. No pictures meanwhile: the paused page kept every one (one a minute,
+     *  one a scene) and, back on the home, showed them in turn, the clock and the scenes catching up. */
+    private var away = false
 
     /** Holding the glass on the old scene until the rain's picture changes with it. */
     val holding get() = on && web != null && shown > 0.5f
@@ -106,7 +113,7 @@ class RainLayer(private val home: HomeActivity) : FrameLayout(home) {
 
     /** What is beneath has changed: a new picture for the rain, once things settle. */
     fun again() {
-        if (!on || !pageUp) return
+        if (!on || !pageUp || away) return
         main.removeCallbacks(rebuild)
         main.postDelayed(rebuild, 450)
     }
@@ -121,7 +128,7 @@ class RainLayer(private val home: HomeActivity) : FrameLayout(home) {
             bmp.recycle()
             val url = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
             main.post {
-                if (web !== w) return@post
+                if (web !== w || away) return@post
                 val fadeMs = if (sceneFade) 1600 else 0
                 sceneFade = false
                 w.evaluateJavascript("rainBackground('$url', $fadeMs)", null)
