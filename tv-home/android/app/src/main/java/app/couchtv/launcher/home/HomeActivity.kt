@@ -558,7 +558,7 @@ class HomeActivity : Activity() {
         }
     }
     fun idleSoon() { main.removeCallbacks(goIdle); main.postDelayed(goIdle, (store.idleMinutes * 60000).toLong()) }
-    /** Standby ends at once, with no animation (coming back to the home does its own). */
+    /** Standby ends at once; the pieces that slid away rise back in. */
     private fun endRest() {
         if (!idle) return
         idle = false
@@ -569,6 +569,10 @@ class HomeActivity : Activity() {
         scene.resting = 0f
         np.update()
         idleSoon()
+        // Home pressed while the home itself was resting: the dock, the cards and the corners are
+        // still below and above the screen, and nothing else brings them back (coming back from an
+        // app rises them in its own way, once the scene is up)
+        if (!away) comeBack()
     }
     private fun wake(): Boolean {
         if (!idle) { idleSoon(); return false }
