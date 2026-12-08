@@ -95,6 +95,24 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- fork: start an app by package (LaunchActivity.kt): couchtv://launch?pkg=org.xbmc.kodi.
+             The Remote 3 can only send a URI, and an app without a scheme of its own has none to
+             send; this gives every installed app one. No window: it starts the app and finishes. -->
+        <activity
+            android:name=".LaunchActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:launchMode="singleInstance"
+            android:taskAffinity="app.couchtv.launcher.launch"
+            android:excludeFromRecents="true"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="couchtv" android:host="launch" />
+            </intent-filter>
+        </activity>
         <!-- fork: quick settings over whatever is playing (home/Quick.kt), its own task so it opens
              over the app, not the home; couchtv://quick is what a Remote 3 button sends -->
         <activity
