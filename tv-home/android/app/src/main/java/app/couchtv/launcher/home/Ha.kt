@@ -136,6 +136,30 @@ class Ha(private val ctx: Context) {
         io.execute { val ok = post(h, entity.substringBefore('.') + "/turn_on", JSONObject().put("entity_id", entity)); main.post { done(ok) } }
     }
 
+    // ---- the VPN this television is on ----
+    /**
+     * Mirror whether a VPN is up here into Home Assistant (ha.json "vpn", an input_boolean), so
+     * that something off this television can see it. Android tells the launcher, and nothing else
+     * asks the television: the remote reads the helper.
+     *
+     * Only told when it changes, and the last answer is remembered so a callback that fires twice
+     * for the same state does not post twice.
+     */
+    private var vpnTold: Boolean? = null
+    fun vpn(on: Boolean) {
+        val h = cfg() ?: return
+        val flag = h.optString("vpn").takeIf { Regex("input_boolean\\.[a-z0-9_]+").matches(it) } ?: return
+        if (vpnTold == on) return
+        vpnTold = on
+        io.execute {
+            if (!post(h, if (on) "input_boolean/turn_on" else "input_boolean/turn_off",
+                      JSONObject().put("entity_id", flag))) {
+                // it never arrived, so the next change must try again rather than be skipped
+                main.post { if (vpnTold == on) vpnTold = null }
+            }
+        }
+    }
+
     // ---- rain on the glass: as the dashboard decides it (casa-v3.js _rainWanted) ----
     private val RAINY = setOf("rainy", "pouring", "lightning-rainy", "snowy-rainy", "hail")
     /** Raining outside (ha.json "rain": "weather", a weather entity) or switched on by hand

@@ -174,10 +174,14 @@ class HomeActivity : Activity() {
                 .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
             object : android.net.ConnectivityManager.NetworkCallback() {
                 private val up = HashSet<android.net.Network>()
-                private fun tell() { val now = synchronized(up) { up.isNotEmpty() }; main.post { vpn.on = now } }
+                private fun tell() { val now = synchronized(up) { up.isNotEmpty() }; main.post { vpn.on = now; ha.vpn(now) } }
                 override fun onAvailable(network: android.net.Network) { synchronized(up) { up.add(network) }; tell() }
                 override fun onLost(network: android.net.Network) { synchronized(up) { up.remove(network) }; tell() }
             })
+        // A callback only fires on a change. Registering delivers onAvailable for a VPN that is
+        // already up, but nothing at all when none is, so Home Assistant would never be told "off"
+        // after a restart. This says what is true once the first callbacks have had their moment.
+        main.postDelayed({ ha.vpn(vpn.on) }, 3000)
         scene.onShown = { s ->
             date.scene = s
             // the first photo is up: now the glass has something behind it, the home rises in
