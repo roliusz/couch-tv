@@ -35,7 +35,7 @@ class Shows(private val ctx: Context, private val store: Store, private val apps
         Regex("peacock", RegexOption.IGNORE_CASE) to listOf("com.peacocktv.peacockandroid"))
 
     private fun appFor(pkg: String) = apps.all.firstOrNull { it.pkg == pkg }
-    /** Kodi, if this TV has it: where a show goes that Trakt last heard of from an app reporting
+    /** Kodi, if this TV has it: where a show goes that Trakt has heard of from an app reporting
      *  what it played ("scrobble": the household's Kodi, Umbrella). */
     private fun kodi() = appFor("org.xbmc.kodi")
     private fun appForNetwork(n: String?): AppItem? {

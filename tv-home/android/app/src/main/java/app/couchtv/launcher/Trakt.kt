@@ -118,7 +118,7 @@ object Trakt {
                     .put("episodes", JSONArray().put(JSONObject().put("number", episode)))))))
             val (c, _) = call(ctx, "POST", "/sync/history", body, bearer = tok)
             if (c in 200..299) {
-                val f = File(ctx.filesDir, "upnext22-$w.json")
+                val f = File(ctx.filesDir, "upnext23-$w.json")
                 f.delete()
                 fetch(ctx, w)?.let { f.writeText(it.toString()) }
             }
@@ -131,7 +131,7 @@ object Trakt {
     fun unlink(ctx: Context, who: String) {
         val w = safe(who) ?: return
         prefs(ctx).edit().remove("trakt.tok.$w").apply()
-        File(ctx.filesDir, "upnext22-$w.json").delete()
+        File(ctx.filesDir, "upnext23-$w.json").delete()
         File(ctx.filesDir, "premieres-$w.json").delete()
         main.post { onChange?.invoke(w) }
     }
@@ -165,7 +165,7 @@ object Trakt {
     /** The person's next episodes as last fetched; fetches again in the background when stale. */
     fun upNext(ctx: Context, who: String): String {
         val w = safe(who) ?: return "[]"
-        val f = File(ctx.filesDir, "upnext22-$w.json")
+        val f = File(ctx.filesDir, "upnext23-$w.json")
         val stale = !f.exists() || System.currentTimeMillis() - f.lastModified() > FRESH_MS
         if (stale && token(ctx, w) != null && busy.add(w)) io.execute {
             try { fetch(ctx, w)?.let { f.writeText(it.toString()); main.post { onChange?.invoke(w) } } }
@@ -280,8 +280,10 @@ object Trakt {
      *  next_episode is the first never watched: nothing for a show being watched again (The Office
      *  all seen years ago, now on season 5 once more), and an old gap far behind where someone
      *  really is when they skipped an episode once. The last one watched was the finale: nothing. */
-    /** How the latest watch of each show reached Trakt ("scrobble": an app reporting what it
-     *  played, here Kodi's Umbrella; "watch": marked; "checkin"), from the history read in plays(). */
+    /** "scrobble" when any watch of the show reached Trakt from an app reporting what it played
+     *  (here Kodi's Umbrella; streaming services never scrobble, they show as "watch"), else the
+     *  latest one's action. Any, not the latest: episodes caught up by marking them on Trakt would
+     *  otherwise take a Kodi show away from Kodi. From the history read in plays(). */
     private val lastAction = HashMap<Long, String>()
     /** How many times each episode of a show was watched, from the person's watch history. */
     private fun plays(ctx: Context, show: Long, tok: String): Map<Pair<Int, Int>, Int> {
@@ -292,6 +294,7 @@ object Trakt {
             val a = JSONArray(s)
             // newest first
             a.optJSONObject(0)?.optString("action")?.takeIf { it.isNotEmpty() }?.let { lastAction[show] = it }
+            if ((0 until a.length()).any { a.optJSONObject(it)?.optString("action") == "scrobble" }) lastAction[show] = "scrobble"
             for (i in 0 until a.length()) {
                 val e = a.getJSONObject(i).optJSONObject("episode") ?: continue
                 val k = e.optInt("season") to e.optInt("number")
