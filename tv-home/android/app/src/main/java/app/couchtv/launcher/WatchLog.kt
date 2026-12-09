@@ -68,9 +68,14 @@ object WatchLog {
     private val tick = object : Runnable {
         override fun run() {
             controllers.values.forEach { update(it) }
+            share()
             if (connected) main.postDelayed(this, 30_000)
         }
     }
+
+    /// What is playing, out to Home Assistant, so the Remote 3 can show the programme instead of
+    /// the app's name (NowShare). Cheap and ignored when there is nothing new to say.
+    private fun share() = NowShare.publish(app, controllers.values)
 
     fun start(ctx: Context) {
         app = ctx.applicationContext
@@ -91,6 +96,7 @@ object WatchLog {
     fun stop() {
         connected = false
         main.removeCallbacks(tick)
+        NowShare.publish(app, emptyList())
         try { msm?.removeOnActiveSessionsChangedListener(sessionsChanged) } catch (e: Exception) {}
         controllers.forEach { (t, c) -> callbacks[t]?.let { c.unregisterCallback(it) } }
         controllers.clear(); callbacks.clear()
@@ -103,16 +109,17 @@ object WatchLog {
             controllers.remove(t); callbacks.remove(t)
         }
         for (c in list) {
-            if (c.sessionToken in controllers || skip(c.packageName)) continue
+            if (c.sessionToken in controllers) continue
             val cb = object : MediaController.Callback() {
-                override fun onPlaybackStateChanged(state: PlaybackState?) { update(c) }
-                override fun onMetadataChanged(metadata: MediaMetadata?) { update(c) }
+                override fun onPlaybackStateChanged(state: PlaybackState?) { update(c); share() }
+                override fun onMetadataChanged(metadata: MediaMetadata?) { update(c); share() }
             }
             c.registerCallback(cb, main)
             controllers[c.sessionToken] = c
             callbacks[c.sessionToken] = cb
             update(c)
         }
+        share()
     }
 
     /** Count playing time, and record the session once it has played long enough. */
@@ -127,6 +134,9 @@ object WatchLog {
         since[key]?.let { played[key] = (played[key] ?: 0L) + (now - it) }
         if (playing) since[key] = now else since.remove(key)
         val length = md.getLong(MediaMetadata.METADATA_KEY_DURATION)
+        // Every session is followed now, for what is playing this moment (NowShare); only some of
+        // them are Keep watching sources.
+        if (skip(c.packageName)) return
         if (length in 1 until MIN_LENGTH_MS) return
         if ((played[key] ?: 0L) < MIN_PLAY_MS) return
         record(c.packageName, md, title, st, length)

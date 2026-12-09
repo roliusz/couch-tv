@@ -1,0 +1,46 @@
+set:
+  name: Set what is playing
+  description: >-
+    Tell a pushed player what the television is playing. Only the fields given are changed, so a
+    caller can send a position on its own; send null to clear one.
+  target:
+    entity:
+      integration: tv_now
+      domain: media_player
+  fields:
+    state:
+      name: State
+      description: Whether the programme is playing, paused, buffering, or nothing is.
+      selector:
+        select:
+          options: [playing, paused, buffering, idle, off]
+    title:
+      name: Title
+      description: The programme, or the episode where the app names one.
+      selector: { text: }
+    artist:
+      name: Artist
+      description: The show, the channel or whoever made it - the line under the title.
+      selector: { text: }
+    album:
+      name: Album
+      description: The season or collection the programme belongs to.
+      selector: { text: }
+    app:
+      name: App
+      description: The app it is playing in.
+      selector: { text: }
+    image:
+      name: Artwork
+      description: An address for the artwork. It has to be reachable by whoever displays it.
+      selector: { text: }
+    duration:
+      name: Duration
+      description: How long the programme is, in seconds.
+      selector: { number: { min: 0, max: 86400, unit_of_measurement: s, mode: box } }
+    position:
+      name: Position
+      description: >-
+        How far in it is, in seconds, at the moment of sending. Home Assistant carries it forward
+        from there, so this need not be sent every second.
+      selector: { number: { min: 0, max: 86400, unit_of_measurement: s, mode: box } }

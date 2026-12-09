@@ -1,0 +1,10 @@
+{
+  "domain": "tv_now",
+  "name": "Pushed TV media player",
+  "version": "1.0.0",
+  "documentation": "https://github.com/roliusz/couch-tv",
+  "codeowners": [],
+  "dependencies": [],
+  "iot_class": "local_push",
+  "requirements": []
+}
