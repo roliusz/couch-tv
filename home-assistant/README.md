@@ -36,10 +36,24 @@ media_player:
 ```
 
 to `configuration.yaml`, restart, and put the entity id in `ha.json` as `now`. The launcher then
-calls `tv_now.set` with the title, the line under it, the length, the position and the app whenever
-a session changes, and `state: idle` with the fields cleared when nothing is playing - so whoever
-reads it falls back to the app's own name rather than showing the last programme for ever.
+calls `tv_now.set` with the title, the line under it, the length, the position, the app and the
+poster whenever a session changes, and `state: idle` with the fields cleared when nothing is playing
+- so whoever reads it falls back to the app's own name rather than showing the last programme for
+ever.
 
-Nothing commands this player; it only answers what is playing. Artwork is not sent yet: a media
-session carries a bitmap rather than an address, so there would have to be somewhere to serve it
-from.
+Nothing commands this player; it only answers what is playing.
+
+### The poster
+
+A media session carries its artwork as a bitmap in the TV's memory, not as an address, so there has
+to be somewhere to fetch it from. An app that does name its artwork by address (`METADATA_KEY_ART_URI`
+and friends) is taken at its word; for the rest, `ArtServe.kt` holds that one bitmap as a JPEG and
+serves it on **port 8099** of the TV, at an address that carries the programme's name hashed, so a
+new programme is a new address and nothing shows the last one's poster. It is read only, one picture,
+on the home network: anything but a GET of the current picture is a 404, and nothing there reads a
+file. The server starts with the first poster there is to serve and stops with the launcher.
+
+Home Assistant and the remote both fetch it from the TV directly, so they have to be able to reach
+it - which they do on one home network, and would not across a VLAN. Where the TV has no address, or
+the app no artwork, the picture field is left empty and the remote falls back to the app's icon as
+before.

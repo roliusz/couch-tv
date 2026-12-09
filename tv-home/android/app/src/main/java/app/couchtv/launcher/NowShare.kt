@@ -53,9 +53,10 @@ object NowShare {
             // Nothing is playing. Said once, with the fields cleared, so a remote reading this
             // falls back to the app's name instead of showing the last programme for ever.
             body.put("state", "idle")
-            for (k in listOf("title", "artist", "album", "app", "duration", "position")) {
+            for (k in listOf("title", "artist", "album", "app", "image", "duration", "position")) {
                 body.put(k, JSONObject.NULL)
             }
+            ArtServe.offer(null, "")
         } else {
             val md = best.metadata
             val st = best.playbackState
@@ -75,6 +76,7 @@ object NowShare {
             body.put("artist", (artist ?: album.takeIf { it != null && it != title }) ?: JSONObject.NULL)
             body.put("album", album ?: JSONObject.NULL)
             body.put("app", label(app, best.packageName))
+            body.put("image", art(md, best.packageName + "|" + title) ?: JSONObject.NULL)
             body.put("duration", if (length > 0) (length / 1000L).toInt() else JSONObject.NULL)
             body.put("position", if (pos >= 0 && length > 0) (pos / 1000L).toInt() else JSONObject.NULL)
         }
@@ -100,6 +102,34 @@ object NowShare {
                 sent = null
             }
         }
+    }
+
+    /**
+     * Where the programme's poster can be fetched, or null when the app offers none.
+     *
+     * An app that names its artwork by address is taken at its word, which costs nothing and is the
+     * full-sized picture. One that only hands over a bitmap - most of them - gets it served from
+     * the television itself (ArtServe).
+     *
+     * The same picture WatchLog.art() keeps for Keep watching, found the same way; that one writes
+     * it next to the history for the home screen, this one serves it to the house. Change the keys
+     * in one and the other wants the same.
+     */
+    private fun art(md: MediaMetadata?, name: String): String? {
+        val uri = text(
+            md, MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI
+        )
+
+        // Only an address the rest of the house can reach: content:// and android.resource:// mean
+        // something to this television alone.
+        if (uri != null && uri.startsWith("http")) return uri
+
+        val bitmap = md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+
+        return ArtServe.offer(bitmap, name)
     }
 
     /** The session that is the programme: one that is playing before one that is merely paused. */
