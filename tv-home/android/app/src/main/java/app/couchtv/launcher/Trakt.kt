@@ -22,9 +22,14 @@ import java.util.concurrent.Executors
  */
 object Trakt {
     private const val API = "https://api.trakt.tv"
-    private const val SHOWS = 12                 // most recently watched shows looked at
+    private const val SHOWS = 16                 // most recently watched shows looked at (two months back)
     private const val FRESH_MS = 10 * 60_000L
     private const val STALE_MS = 14 * 86_400_000L      // only the last two weeks: older is not "keep watching"
+    // ...unless a new episode came out meanwhile: it stays two weeks from its release (Below Deck,
+    // weekly: last watched more than two weeks ago, its new episode out yesterday). Shows watched in
+    // the last two months are looked at for that.
+    private const val NEW_EP_MS = 14 * 86_400_000L
+    private const val LOOK_MS = 60 * 86_400_000L
     private const val PREMIERES_MS = 3_600_000L
     private const val CREDITS = 92.0                   // percent: this far in, only the credits are left
     private val io = Executors.newSingleThreadExecutor()
@@ -113,7 +118,7 @@ object Trakt {
                     .put("episodes", JSONArray().put(JSONObject().put("number", episode)))))))
             val (c, _) = call(ctx, "POST", "/sync/history", body, bearer = tok)
             if (c in 200..299) {
-                val f = File(ctx.filesDir, "upnext21-$w.json")
+                val f = File(ctx.filesDir, "upnext22-$w.json")
                 f.delete()
                 fetch(ctx, w)?.let { f.writeText(it.toString()) }
             }
@@ -126,7 +131,7 @@ object Trakt {
     fun unlink(ctx: Context, who: String) {
         val w = safe(who) ?: return
         prefs(ctx).edit().remove("trakt.tok.$w").apply()
-        File(ctx.filesDir, "upnext21-$w.json").delete()
+        File(ctx.filesDir, "upnext22-$w.json").delete()
         File(ctx.filesDir, "premieres-$w.json").delete()
         main.post { onChange?.invoke(w) }
     }
@@ -160,7 +165,7 @@ object Trakt {
     /** The person's next episodes as last fetched; fetches again in the background when stale. */
     fun upNext(ctx: Context, who: String): String {
         val w = safe(who) ?: return "[]"
-        val f = File(ctx.filesDir, "upnext21-$w.json")
+        val f = File(ctx.filesDir, "upnext22-$w.json")
         val stale = !f.exists() || System.currentTimeMillis() - f.lastModified() > FRESH_MS
         if (stale && token(ctx, w) != null && busy.add(w)) io.execute {
             try { fetch(ctx, w)?.let { f.writeText(it.toString()); main.post { onChange?.invoke(w) } } }
@@ -275,6 +280,9 @@ object Trakt {
      *  next_episode is the first never watched: nothing for a show being watched again (The Office
      *  all seen years ago, now on season 5 once more), and an old gap far behind where someone
      *  really is when they skipped an episode once. The last one watched was the finale: nothing. */
+    /** How the latest watch of each show reached Trakt ("scrobble": an app reporting what it
+     *  played, here Kodi's Umbrella; "watch": marked; "checkin"), from the history read in plays(). */
+    private val lastAction = HashMap<Long, String>()
     /** How many times each episode of a show was watched, from the person's watch history. */
     private fun plays(ctx: Context, show: Long, tok: String): Map<Pair<Int, Int>, Int> {
         val out = HashMap<Pair<Int, Int>, Int>()
@@ -282,6 +290,8 @@ object Trakt {
         if (c != 200) return out
         try {
             val a = JSONArray(s)
+            // newest first
+            a.optJSONObject(0)?.optString("action")?.takeIf { it.isNotEmpty() }?.let { lastAction[show] = it }
             for (i in 0 until a.length()) {
                 val e = a.getJSONObject(i).optJSONObject("episode") ?: continue
                 val k = e.optInt("season") to e.optInt("number")
@@ -382,6 +392,9 @@ object Trakt {
         return out
     }
 
+    private fun watchedAt(r: JSONObject): Long? = try { java.time.Instant.parse(r.optString("last_watched_at")).toEpochMilli() } catch (e: Exception) { null }
+    private fun watchedAgo(r: JSONObject): Long = watchedAt(r)?.let { System.currentTimeMillis() - it } ?: 0L
+
     private fun fetch(ctx: Context, who: String): JSONArray? {
         val tok = access(ctx, who) ?: return null
         val (c, s) = call(ctx, "GET", "/sync/watched/shows?extended=full,images", bearer = tok)
@@ -415,8 +428,9 @@ object Trakt {
         val rows = (0 until watched.length()).map { watched.getJSONObject(it) }
             .sortedByDescending { it.optString("last_watched_at") }
             .filter { it.optJSONObject("show")?.optJSONObject("ids")?.optLong("trakt") !in hidden }
-            // a show not watched in the last two weeks is no longer "keep watching"
-            .filter { r -> try { System.currentTimeMillis() - java.time.Instant.parse(r.optString("last_watched_at")).toEpochMilli() < STALE_MS } catch (e: Exception) { true } }
+            // a show not watched in the last two months is no longer "keep watching"; one watched
+            // longer than two weeks ago only with a new episode out (below)
+            .filter { r -> watchedAgo(r) < LOOK_MS }
             .take(SHOWS)
         val out = JSONArray()
         for (r in rows) {
@@ -428,13 +442,18 @@ object Trakt {
             val (pc, ps) = call(ctx, "GET", "/shows/$id/progress/watched?hidden=false&specials=false&extended=images", bearer = tok)
             if (pc != 200) continue
             val next = after(JSONObject(ps), plays(ctx, id, tok))
+            val recent = watchedAgo(r) < STALE_MS
             // not out yet (Youth's next episode airs next week): not "next" until it airs
             if (next != null && !aired(ctx, id, next.optInt("season"), next.optInt("number"), tok)) {
+                if (!recent) continue
                 // the TV's own card for it (HBO Max's bare record) waits too
                 out.put(JSONObject().put("id", "t$id").put("title", show.optString("title")).put("finished", true)
                     .put("last_played", r.optString("last_watched_at")))
                 continue
             }
+            // watched a while ago: only while its next episode is new (out in the last two weeks)
+            val outAt = if (next == null) 0L else airDates["$id/${next.optInt("season")}/${next.optInt("number")}"] ?: 0L
+            if (!recent && (next == null || outAt <= 0L || System.currentTimeMillis() - outAt > NEW_EP_MS)) continue
             if (next == null) {   // finished: the page drops the TV's own card for it too
                 out.put(JSONObject().put("id", "t$id").put("title", show.optString("title")).put("finished", true)
                     .put("last_played", r.optString("last_watched_at")))
@@ -450,7 +469,9 @@ object Trakt {
                 .put("watch", whereToWatch(ctx, id, tok))
                 .put("streams", streamsHere(ctx, show.getJSONObject("ids").optLong("tmdb")))
                 .put("art", art(ctx, id, show) ?: picture(next) ?: JSONObject.NULL)
-                .put("last_played", r.optString("last_watched_at"))
+                // a new episode out since the last watch counts as its newest moment, so it comes first
+                .put("last_played", if (outAt > 0 && outAt > (watchedAt(r) ?: 0L)) java.time.Instant.ofEpochMilli(outAt).toString() else r.optString("last_watched_at"))
+                .put("via", lastAction[id] ?: JSONObject.NULL)
                 .apply {
                     if (pause != null) {
                         val pct = pause.optDouble("progress", 0.0) / 100

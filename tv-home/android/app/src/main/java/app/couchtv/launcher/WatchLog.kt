@@ -46,7 +46,10 @@ object WatchLog {
         // HBO Max and Disney+: only through Trakt, which follows them properly (Trakt.kt)
         "com.wbd.stream", "com.disney.disneyplus",
         // YouTube TV: not a Keep watching source (the household's choice); its old records drop off too
-        "com.google.android.youtube.tvunplugged"
+        "com.google.android.youtube.tvunplugged",
+        // Kodi tells Android only the episode's title, never the show's: it reaches Trakt itself
+        // (Umbrella scrobbles), and Keep watching takes it from there with Kodi's icon
+        "org.xbmc.kodi"
     )
     private fun skip(pkg: String) = pkg in SKIP || pkg.startsWith("com.sony.dtv.tv")
 

@@ -35,6 +35,9 @@ class Shows(private val ctx: Context, private val store: Store, private val apps
         Regex("peacock", RegexOption.IGNORE_CASE) to listOf("com.peacocktv.peacockandroid"))
 
     private fun appFor(pkg: String) = apps.all.firstOrNull { it.pkg == pkg }
+    /** Kodi, if this TV has it: where a show goes that Trakt last heard of from an app reporting
+     *  what it played ("scrobble": the household's Kodi, Umbrella). */
+    private fun kodi() = appFor("org.xbmc.kodi")
     private fun appForNetwork(n: String?): AppItem? {
         if (n.isNullOrEmpty()) return null
         for ((re, pk) in NETWORK_APPS) if (re.containsMatchIn(n)) pk.firstNotNullOfOrNull { appFor(it) }?.let { return it }
@@ -73,7 +76,8 @@ class Shows(private val ctx: Context, private val store: Store, private val apps
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { e ->
             if (e.optBoolean("finished")) Show(e.optString("id"), e.optString("title"), finished = true)
             else Show(e.optString("id"), e.optString("title"), e.optInt("season"), e.optInt("episode"), e.optString("episode_title").takeIf { it.isNotEmpty() && it != "null" },
-                strs(e.optJSONArray("streams")).firstNotNullOfOrNull { appForNetwork(it) } ?: appForNetwork(e.optString("network"))
+                (if (e.optString("via") == "scrobble") kodi() else null)
+                    ?: strs(e.optJSONArray("streams")).firstNotNullOfOrNull { appForNetwork(it) } ?: appForNetwork(e.optString("network"))
                     ?: strs(e.optJSONArray("watch")).firstNotNullOfOrNull { appForNetwork(it) },
                 e.optString("art").ifEmpty { null }, if (e.has("progress") && !e.isNull("progress")) e.optDouble("progress") else null,
                 e.optInt("remaining_min"), null, iso(e.optString("last_played")), trakt = true, next = !e.has("progress") || e.isNull("progress"))
