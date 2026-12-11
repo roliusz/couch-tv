@@ -150,6 +150,7 @@
     wx_night_only: "The weather shows on the Night look, next to the date.",
     every_min: "{n} minutes",
 
+    live_glass: "Live glass",
     scenes_head: "Scenes",
     scene_night: "Night",
     scene_golden: "Golden Hour",
@@ -400,6 +401,7 @@
     wx_night_only: "El tiempo se ve en el aspecto nocturno, junto a la fecha.",
     every_min: "{n} minutos",
 
+    live_glass: "Cristal en vivo",
     scenes_head: "Escenas",
     scene_night: "Noche",
     scene_golden: "Hora dorada",

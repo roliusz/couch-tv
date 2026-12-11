@@ -86,6 +86,9 @@ class Store(val ctx: Context) {
     // ---- Home settings, as the web home reads them (readConfig) ----
     /** The clock always reads 24-hour (the user's choice); no 12-hour setting. */
     val clock24 get() = true
+    /** The dock and cards showing what moves behind them: where Android can blur and the device is quick enough. */
+    val liveGlassCan get() = android.os.Build.VERSION.SDK_INT >= 31 && !Ui.slow
+    val liveGlass get() = liveGlassCan && st.optBoolean("live_glass", true)
     val wxShow get() = st.optBoolean("wx_show", true)
     val wxF get() = st.optString("wx_unit") == "f"
     val wxEvery get() = st.optInt("wx_every", 30).let { if (it in listOf(15, 30, 60)) it else 30 }

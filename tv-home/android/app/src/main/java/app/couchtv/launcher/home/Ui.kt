@@ -125,8 +125,9 @@ object Motion : Choreographer.FrameCallback {
  * blurred per frame. A new scene crossfades its glass with the photo.
  */
 object Glass {
-    // What every glass piece shows, frosted once per picture in our own code (never by the graphics
-    // chip, whose blur this TV sometimes leaves out, showing clear glass): the scene (old and new,
+    /** The real, moving background (LiveGlass); while it has no picture, the frosted ones below. */
+    var live: LiveGlass? = null
+    // Frosted once per picture in our own code, for where the live glass is not used: the scene (old and new,
     // crossfading), dimmed at night and while resting, and a show's artwork over it while the top
     // shelf is up (old and new, crossfading).
     var now: Bitmap? = null
@@ -235,53 +236,6 @@ object Glass {
     }
 
     /**
-     * The live glass: what is behind it (the scene, or a show's artwork) recorded at a quarter of
-     * the screen into a RenderNode the graphics chip blurs (10 px) and saturates (150%), as
-     * glass.css's backdrop-filter does. Re-recorded whenever that picture changes, in the same frame,
-     * so the dock and cards never lag behind it. Every glass piece draws this one node.
-     */
-    var live: android.graphics.RenderNode? = null
-    private var first = true
-    private fun invalidateAll(v: android.view.View) { v.invalidate(); if (v is android.view.ViewGroup) for (i in 0 until v.childCount) invalidateAll(v.getChildAt(i)) }
-    private var inner: android.graphics.RenderNode? = null
-    fun record(views: List<android.view.View>) {
-        if (android.os.Build.VERSION.SDK_INT < 31) return
-        val w = Ui.width / 4; val h = Ui.height / 4
-        // the blurred picture is kept as one texture (a compositing layer) that every glass piece
-        // draws, so it is blurred once per change, not once per piece per frame
-        if (live == null) {
-            live = android.graphics.RenderNode("glass").apply { setPosition(0, 0, w, h); setUseCompositingLayer(true, null) }
-        }
-        val node = inner ?: android.graphics.RenderNode("glass-blur").also { n ->
-            n.setPosition(0, 0, w, h)
-            // its own layer: on this TV the blur is only applied to a node that has one
-            n.setUseCompositingLayer(true, null)
-            val sat = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.5f) })
-            n.setRenderEffect(android.graphics.RenderEffect.createChainEffect(
-                android.graphics.RenderEffect.createColorFilterEffect(sat),
-                android.graphics.RenderEffect.createBlurEffect(7.8f, 7.8f, Shader.TileMode.CLAMP)))   // glass.css blur(10px) = 20 screen px
-            inner = n
-        }
-        val c = node.beginRecording(w, h)
-        try {
-            c.scale(0.25f, 0.25f)
-            for (v in views) {
-                if (v.visibility != android.view.View.VISIBLE || v.alpha <= 0f) continue
-                val n = c.save()
-                c.translate(v.left + v.translationX, v.top + v.translationY)
-                c.scale(v.scaleX, v.scaleY, v.pivotX, v.pivotY)
-                when (v) { is SceneView -> v.paintInto(c); is TopShelf -> v.paintInto(c); else -> v.draw(c) }
-                c.restoreToCount(n)
-            }
-        } finally { node.endRecording() }
-        val outer = live!!
-        val oc = outer.beginRecording(w, h)
-        try { oc.drawRenderNode(node) } finally { outer.endRecording() }
-        if (first) { first = false; views.firstOrNull()?.rootView?.let { invalidateAll(it) } }
-        changed()
-    }
-
-    /**
      * The frosted copy of a photo: a quarter-size copy, blurred with three box passes (close to a
      * Gaussian), then drawn stretched with filtering. Done once per photo, on a background thread.
      */
@@ -358,6 +312,27 @@ object Glass {
             m.postTranslate(-dx, -dy); m.postScale(1f / s, 1f / s); p.shader.setLocalMatrix(m); p.alpha = alpha
             c.drawRoundRect(rr, rad, rad, p); return bmp
         }
+        private val clip = Path(); private var clipW = 0f; private var clipH = 0f; private var clipR = -1f
+        /** The live picture behind the piece, lined up with the screen as [layer] does. */
+        private fun liveLayer(c: Canvas, lv: LiveGlass, w: Float, h: Float, rad: Float, dx: Float, dy: Float, s: Float) {
+            if (clipW != w || clipH != h || clipR != rad) { clipW = w; clipH = h; clipR = rad; clip.reset(); clip.addRoundRect(0f, 0f, w, h, rad, rad, Path.Direction.CW) }
+            val n = c.save()
+            c.clipPath(clip)
+            c.scale(1f / s, 1f / s); c.translate(-dx, -dy)
+            lv.drawOn(c)
+            c.restoreToCount(n)
+        }
+        private fun frosted(c: Canvas, rad: Float, dx: Float, dy: Float, s: Float) {
+            val o = old; val n = now ?: return
+            if (o != null && t < 1f) { aFor = layer(a, o, 255, c, rad, dx, dy, aFor, s); bFor = layer(b, n, (255 * t).toInt(), c, rad, dx, dy, bFor, s) }
+            else aFor = layer(a, n, 255, c, rad, dx, dy, aFor, s)
+            if (Glass.dim > 0f) { shadow.color = Ui.alpha(Color.BLACK, Glass.dim); c.drawRoundRect(rr, rad, rad, shadow) }
+            if (shelfOn > 0f) {
+                val so = shelfOld; val sn = shelfNow
+                if (so != null && (sn == null || shelfT < 1f)) saFor = layer(sa, so, (255 * shelfOn).toInt(), c, rad, dx, dy, saFor, s)
+                if (sn != null) sbFor = layer(sb, sn, (255 * shelfOn * (if (so != null) shelfT else 1f)).toInt(), c, rad, dx, dy, sbFor, s)
+            }
+        }
         /** dx, dy: where the piece's top left corner is on the screen. */
         /** s: the piece's own zoom (a focused card grows); the glass behind it stays lined up with the screen, never magnified. */
         fun draw(c: Canvas, w: Float, h: Float, rad: Float, dx: Float, dy: Float, washColor: Int = WASH, dim: Float = 0f, backdrop: Bitmap? = null, gradient: Shader? = null, s: Float = 1f, backdrop2: Bitmap? = null, mix: Float = 0f) {
@@ -370,15 +345,9 @@ object Glass {
                 if (backdrop2 != null && mix > 0f) bFor = layer(b, backdrop2, (255 * mix).toInt(), c, rad, dx, dy, bFor, s)
             }
             else {
-                val o = old; val n = now!!
-                if (o != null && t < 1f) { aFor = layer(a, o, 255, c, rad, dx, dy, aFor, s); bFor = layer(b, n, (255 * t).toInt(), c, rad, dx, dy, bFor, s) }
-                else aFor = layer(a, n, 255, c, rad, dx, dy, aFor, s)
-                if (Glass.dim > 0f) { shadow.color = Ui.alpha(Color.BLACK, Glass.dim); c.drawRoundRect(rr, rad, rad, shadow) }
-                if (shelfOn > 0f) {
-                    val so = shelfOld; val sn = shelfNow
-                    if (so != null && (sn == null || shelfT < 1f)) saFor = layer(sa, so, (255 * shelfOn).toInt(), c, rad, dx, dy, saFor, s)
-                    if (sn != null) sbFor = layer(sb, sn, (255 * shelfOn * (if (so != null) shelfT else 1f)).toInt(), c, rad, dx, dy, sbFor, s)
-                }
+                val lv = live
+                if (lv != null && lv.ready && c.isHardwareAccelerated) liveLayer(c, lv, w, h, rad, dx, dy, s)
+                else { frosted(c, rad, dx, dy, s); if (c.isHardwareAccelerated) lv?.missed() }
             }
             if (gradient != null) { shadow.shader = gradient; shadow.color = Color.WHITE; c.drawRoundRect(rr, rad, rad, shadow); shadow.shader = null }
             if (dim > 0f) { shadow.color = Ui.alpha(Color.BLACK, dim); c.drawRoundRect(rr, rad, rad, shadow) }

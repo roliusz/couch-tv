@@ -69,6 +69,7 @@ class TopShelf(ctx: Context, private val home: HomeActivity) : View(ctx) {
         postDelayed({ if (!showing) { pics = arrayOfNulls(2); Glass.shelfNow = null; Glass.shelfOld = null } }, 900)
     }
 
+    override fun invalidate() { super.invalidate(); Glass.live?.changed() }   // what the glass shows too
     fun paintInto(c: Canvas) = onDraw(c)
     override fun onDraw(c: Canvas) {
         if (on <= 0f) return

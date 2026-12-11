@@ -63,19 +63,25 @@ class SnowLayer(private val home: HomeActivity) : View(home) {
                 (6 + Random.nextFloat() * 26) * u, sway, Random.nextFloat() * sway * 2)
         }
     }
+    override fun invalidate() { super.invalidate(); Glass.live?.snowed() }   // it falls behind the glass too
+    /** Behind the glass: larger, as a flake this small would blur away to nothing. */
+    fun paintGlass(c: Canvas) = flakes(c, 3f, alpha)
     override fun onDraw(c: Canvas) {
+        flakes(c, 1f, 1f)
+        if (away || visibility != VISIBLE || shown <= 0f) return
+        // a small device has better things to do than 60 snow frames a second
+        if (Ui.slow) postInvalidateDelayed(50) else postInvalidateOnAnimation()
+    }
+    private fun flakes(c: Canvas, grow: Float, strength: Float) {
         val now = (SystemClock.uptimeMillis() % 86_400_000L) / 1000.0
         for (f in flakes) {
             val k = (((now + f.at) % f.fall) / f.fall).toFloat()
             val o = when { k < 0.07f -> k / 0.07f; k > 0.86f -> (1f - k) / 0.14f; else -> 1f }
             // there and back over its own time, eased at both ends
             val sw = (-Math.cos((now + f.swayAt) / f.swayS * Math.PI)).toFloat() * f.sway
-            p.alpha = (255 * f.op * o).toInt()
-            c.drawCircle(f.x + sw, -f.r + k * (height + 4 * f.r), f.r, p)
+            p.alpha = (255 * f.op * o * strength).toInt()
+            c.drawCircle(f.x + sw, -f.r + k * (height + 4 * f.r), f.r * grow, p)
         }
-        if (away || visibility != VISIBLE || shown <= 0f) return
-        // a small device has better things to do than 60 snow frames a second
-        if (Ui.slow) postInvalidateDelayed(50) else postInvalidateOnAnimation()
     }
 }
 

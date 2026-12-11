@@ -126,6 +126,7 @@ class SceneView(ctx: Context) : View(ctx) {
     private val scrimP = Paint()
     private val m = Matrix()
     private val dst = RectF()
+    override fun invalidate() { super.invalidate(); Glass.live?.changed() }   // what the glass shows too
     var time = ""
         set(v) { if (v != field) { val was = field; field = v; roll(was); invalidate(); onChange?.invoke() } }
     var night = false

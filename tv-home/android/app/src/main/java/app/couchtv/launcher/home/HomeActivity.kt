@@ -110,6 +110,10 @@ class HomeActivity : Activity() {
         root.addView(rain, mp, mp)   // over the scene, its clock and the date; under everything else
         snow = SnowLayer(this)
         root.addView(snow, mp, mp)   // between the scene and the cards, as on the dashboard
+        liveGlass = LiveGlass(this)
+        root.addView(liveGlass, mp, mp)   // what is beneath it, for the glass of everything over it
+        Glass.live = liveGlass
+        liveGlass.wanted = if (intent?.hasExtra("liveglass") == true) intent.getBooleanExtra("liveglass", true) else store.liveGlass   // adb: --ez liveglass true|false
         root.addView(shelf, mp, mp)
         root.addView(dock, mp, mp)
         root.addView(tab, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = Ui.ri(5f); topMargin = Ui.ri(3.75f) })
@@ -213,6 +217,7 @@ class HomeActivity : Activity() {
     }
 
     private var away = false
+    lateinit var liveGlass: LiveGlass
     lateinit var vpn: VpnPill
     lateinit var battery: BatteryRing
     @Volatile private var exactBattery = false
@@ -665,13 +670,18 @@ class HomeActivity : Activity() {
         return now
     }
 
-    /** The background changed: the live glass records it again, once, on the next frame. */
+    /**
+     * The background changed. The live glass takes it on in the next frame by itself; the pieces are
+     * drawn again only for what else goes by it (dark or white words), so ten times a second does.
+     * With the frosted pictures each piece draws its own, so every one of them is, on the next frame.
+     */
     private var glassQueued = false
     fun glassDirty() {
+        liveGlass.changed()
         if (glassQueued) return
         glassQueued = true
-        // the glass draws its frosted pictures (Glass): every piece is simply drawn again
-        Choreographer.getInstance().postFrameCallback { glassQueued = false; Glass.changed() }
+        val go = { glassQueued = false; Glass.changed() }
+        if (liveGlass.ready) main.postDelayed(go, 100) else Choreographer.getInstance().postFrameCallback { go() }
     }
 
     /**

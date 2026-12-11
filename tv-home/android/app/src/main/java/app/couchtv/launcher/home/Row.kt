@@ -50,6 +50,8 @@ class DateLine(ctx: Context, private val home: HomeActivity) : View(ctx) {
         text = s.replaceFirstChar { it.uppercase() }
         invalidate()
     }
+    override fun invalidate() { super.invalidate(); Glass.live?.changed() }   // what the glass shows too
+    fun paintInto(c: Canvas) = onDraw(c)
     override fun onDraw(c: Canvas) {
         val sc = scene ?: return
         val w = home.weather
