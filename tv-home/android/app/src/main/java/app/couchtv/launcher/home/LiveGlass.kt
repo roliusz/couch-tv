@@ -6,6 +6,23 @@ import android.os.Build
 import android.view.View
 
 /**
+ * The blur and colour of a glass picture, done by the graphics chip. Android 12 keeps the blurred
+ * result for as long as the effect and the place it is drawn are the same, even when the picture
+ * itself has changed (seen behind the sidebar: the snow stood still), so two equal effects take
+ * turns, one per new picture.
+ */
+class GlassEffect(private val node: RenderNode, blur: Float, sat: Float, bright: Float) {
+    private val two: List<RenderEffect> = if (Build.VERSION.SDK_INT < 31) emptyList() else List(2) {
+        val m = ColorMatrix().apply { setSaturation(sat); postConcat(ColorMatrix().apply { setScale(bright, bright, bright, 1f) }) }
+        RenderEffect.createChainEffect(RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(m)),
+            RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP))
+    }
+    private var k = 0
+    init { renew() }
+    fun renew() { if (Build.VERSION.SDK_INT >= 31) { k = 1 - k; node.setRenderEffect(two[k]) } }
+}
+
+/**
  * The live glass: what is behind the dock and the cards (the scene with its clock, a show's artwork,
  * the date, the falling snow) drawn at a quarter of the screen and blurred by the graphics chip, so
  * what moves behind the glass moves in it. Every glass piece draws this one picture.
@@ -23,6 +40,7 @@ class LiveGlass(private val home: HomeActivity) : View(home) {
     // what changes seldom (the scene, the date, a show's artwork), and over it the snow, blurred
     private val base = RenderNode("glass-scene").apply { setPosition(0, 0, w, h) }
     private val picture = RenderNode("glass-live").apply { setPosition(0, 0, w, h); setUseCompositingLayer(true, null) }
+    private val effect = GlassEffect(picture, 3.4f, 1.5f, 1f)   // as Glass.finish: about 10 px on screen, 150%
     private var stale = true
     private val mark = Paint().apply { color = 0x01000000 }
     /** Home settings, "Live glass". */
@@ -42,12 +60,6 @@ class LiveGlass(private val home: HomeActivity) : View(home) {
 
     init {
         isFocusable = false
-        if (Build.VERSION.SDK_INT >= 31) {
-            // as Glass.finish blurs and saturates: about 10 px on screen, 150%
-            val sat = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.5f) })
-            picture.setRenderEffect(RenderEffect.createChainEffect(RenderEffect.createColorFilterEffect(sat),
-                RenderEffect.createBlurEffect(3.4f, 3.4f, Shader.TileMode.CLAMP)))
-        }
     }
     /** Something beneath has changed (the scene, the date, a show's artwork). */
     fun changed() { stale = true; invalidate() }
@@ -67,13 +79,17 @@ class LiveGlass(private val home: HomeActivity) : View(home) {
             } finally { base.endRecording() }
         }
         val p = picture.beginRecording(w, h)
-        try {
-            p.drawRenderNode(base)
-            if (home.snow.visibility == VISIBLE) { p.scale(w.toFloat() / Ui.width, h.toFloat() / Ui.height); home.snow.paintGlass(p) }
-        } finally { picture.endRecording() }
+        try { paint(p) } finally { picture.endRecording() }
+        effect.renew()
         // all but nothing, so that this view counts as drawn and the whole screen as changed with it:
         // each piece of glass takes on the new picture without being drawn again itself
         c.drawRect(0f, 0f, 1f, 1f, mark)
+    }
+    /** The scene and the snow, into a picture of this size; leaves it scaled to the screen. */
+    fun paint(p: Canvas) {
+        p.drawRenderNode(base)
+        p.scale(w.toFloat() / Ui.width, h.toFloat() / Ui.height)
+        if (home.snow.visibility == VISIBLE) home.snow.paintGlass(p)
     }
     private inline fun under(c: Canvas, v: View, draw: () -> Unit) {
         if (v.visibility != VISIBLE || v.alpha <= 0f) return

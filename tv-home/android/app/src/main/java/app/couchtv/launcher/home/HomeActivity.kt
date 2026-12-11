@@ -123,6 +123,9 @@ class HomeActivity : Activity() {
         root.addView(npWide, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = Ui.ri(5f); rightMargin = Ui.ri(5f); bottomMargin = Ui.ri(2.875f) })
         glow = XmasGlow(this)
         root.addView(glow, mp, mp)   // over the cards and the dock, under what opens over them
+        behind = LiveBehind(this)
+        root.addView(behind, mp, mp)   // the home beneath, for the glass of what opens over it
+        root.onBelow = { behind.below(it) }
         root.addView(panel, mp, mp)
         root.addView(side, mp, mp)
         root.addView(toast, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL).apply { topMargin = Ui.ri(3.75f) })
@@ -218,6 +221,8 @@ class HomeActivity : Activity() {
 
     private var away = false
     lateinit var liveGlass: LiveGlass
+    lateinit var behind: LiveBehind
+    val settingsView: View? get() = settings
     lateinit var vpn: VpnPill
     lateinit var battery: BatteryRing
     @Volatile private var exactBattery = false
@@ -247,6 +252,7 @@ class HomeActivity : Activity() {
         } }
         batteryPoll = poll; poll.run()
     }
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); Glass.trimmed(); if (::rain.isInitialized) rain.trimmed() }
     override fun onStop() {
         super.onStop(); away = true
         rain.pause(); snow.pause(); shelf.snowPause(true)
@@ -280,6 +286,7 @@ class HomeActivity : Activity() {
     override fun onNewIntent(i: Intent?) {
         super.onNewIntent(i)
         endRest()
+        if (i != null && i.hasExtra("liveglass")) liveGlass.wanted = i.getBooleanExtra("liveglass", true)
         if (i != null && i.hasExtra("rain")) { setIntent(i); rain.want(i.getBooleanExtra("rain", false)) }
         if (i != null && i.hasExtra("snow")) { setIntent(i); askSnow() }
         // adb: --ez selfadb true, the home's own "Allow debugging?" asked again (the battery)

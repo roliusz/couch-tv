@@ -163,6 +163,12 @@ object Glass {
     private var snapR: android.graphics.HardwareRenderer? = null
     private var snapReader: android.media.ImageReader? = null
     private val snapNode = android.graphics.RenderNode("glass-snap")
+    /** Short of memory, Android takes the surface from under every renderer, and one used without its
+     *  surface ends the app: a new one next time. */
+    fun trimmed() {
+        try { snapR?.destroy(); snapReader?.close() } catch (e: Exception) {}
+        snapR = null; snapReader = null
+    }
     fun snapshot(views: List<android.view.View>): Bitmap? = try {
         val w = Ui.width / 4; val h = Ui.height / 4
         val reader = snapReader ?: android.media.ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2,
@@ -314,12 +320,12 @@ object Glass {
         }
         private val clip = Path(); private var clipW = 0f; private var clipH = 0f; private var clipR = -1f
         /** The live picture behind the piece, lined up with the screen as [layer] does. */
-        private fun liveLayer(c: Canvas, lv: LiveGlass, w: Float, h: Float, rad: Float, dx: Float, dy: Float, s: Float) {
+        private inline fun liveLayer(c: Canvas, w: Float, h: Float, rad: Float, dx: Float, dy: Float, s: Float, picture: (Canvas) -> Unit) {
             if (clipW != w || clipH != h || clipR != rad) { clipW = w; clipH = h; clipR = rad; clip.reset(); clip.addRoundRect(0f, 0f, w, h, rad, rad, Path.Direction.CW) }
             val n = c.save()
             c.clipPath(clip)
             c.scale(1f / s, 1f / s); c.translate(-dx, -dy)
-            lv.drawOn(c)
+            picture(c)
             c.restoreToCount(n)
         }
         private fun frosted(c: Canvas, rad: Float, dx: Float, dy: Float, s: Float) {
@@ -335,19 +341,21 @@ object Glass {
         }
         /** dx, dy: where the piece's top left corner is on the screen. */
         /** s: the piece's own zoom (a focused card grows); the glass behind it stays lined up with the screen, never magnified. */
-        fun draw(c: Canvas, w: Float, h: Float, rad: Float, dx: Float, dy: Float, washColor: Int = WASH, dim: Float = 0f, backdrop: Bitmap? = null, gradient: Shader? = null, s: Float = 1f, backdrop2: Bitmap? = null, mix: Float = 0f) {
+        fun draw(c: Canvas, w: Float, h: Float, rad: Float, dx: Float, dy: Float, washColor: Int = WASH, dim: Float = 0f, backdrop: Bitmap? = null, gradient: Shader? = null, s: Float = 1f, backdrop2: Bitmap? = null, mix: Float = 0f, behind: LiveBehind.Picture? = null) {
             rr.set(0f, 0f, w, h)
             // nothing behind it yet (the first moment after start): no stand-in, no edge, nothing
-            if (backdrop == null && now == null) return
-            if (backdrop != null) {
+            val liveBehind = behind != null && behind.ready && c.isHardwareAccelerated
+            if (!liveBehind && backdrop == null && now == null) return
+            if (liveBehind) liveLayer(c, w, h, rad, dx, dy, s) { behind!!.drawOn(it) }
+            else if (backdrop != null) {
                 aFor = layer(a, backdrop, 255, c, rad, dx, dy, aFor, s)
                 // a newer picture of what is behind fading in over it
                 if (backdrop2 != null && mix > 0f) bFor = layer(b, backdrop2, (255 * mix).toInt(), c, rad, dx, dy, bFor, s)
             }
             else {
                 val lv = live
-                if (lv != null && lv.ready && c.isHardwareAccelerated) liveLayer(c, lv, w, h, rad, dx, dy, s)
-                else { frosted(c, rad, dx, dy, s); if (c.isHardwareAccelerated) lv?.missed() }
+                if (lv != null && lv.ready && c.isHardwareAccelerated) liveLayer(c, w, h, rad, dx, dy, s) { lv.drawOn(it) }
+                else { frosted(c, rad, dx, dy, s); if (c.isHardwareAccelerated) { if (behind != null) behind.missed() else lv?.missed() } }
             }
             if (gradient != null) { shadow.shader = gradient; shadow.color = Color.WHITE; c.drawRoundRect(rr, rad, rad, shadow); shadow.shader = null }
             if (dim > 0f) { shadow.color = Ui.alpha(Color.BLACK, dim); c.drawRoundRect(rr, rad, rad, shadow) }
@@ -388,6 +396,13 @@ open class ShadowFrame(ctx: android.content.Context) : android.widget.FrameLayou
     override fun drawChild(c: Canvas, child: android.view.View, time: Long): Boolean {
         for (s in shadows) if (s.view === child) drawShadow(c, s)
         return super.drawChild(c, child, time)
+    }
+    /** A piece as it is on the screen, into a picture as well (LiveBehind). */
+    fun drawAgain(c: Canvas, child: android.view.View) { drawChild(c, child, drawingTime) }
+    /** Told of anything in it that is to be drawn again. */
+    var onBelow: ((android.view.View) -> Unit)? = null
+    override fun onDescendantInvalidated(child: android.view.View, target: android.view.View) {
+        super.onDescendantInvalidated(child, target); onBelow?.invoke(child)
     }
     private fun drawShadow(c: Canvas, s: Spec) {
         val v = s.view

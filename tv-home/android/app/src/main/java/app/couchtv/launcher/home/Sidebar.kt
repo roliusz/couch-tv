@@ -103,7 +103,7 @@ class Sidebar(ctx: Context, private val home: HomeActivity) : View(ctx) {
         home.io.execute { val f = try { Glass.frostSnapshot(raw) } catch (e: Throwable) { null }; home.main.post { done(f) } }
     }
     private val again = Runnable {
-        if (open <= 0f || snapping) return@Runnable
+        if (open <= 0f || snapping || home.behind.wanted) return@Runnable
         snapping = true
         snap { f -> snapping = false; if (f != null && open > 0f) { if (back == null) back = f else { next = f; mixT = 0f; mixer.snap(0f); mixer.to(1f, 0.4f) } } }
     }
@@ -112,7 +112,9 @@ class Sidebar(ctx: Context, private val home: HomeActivity) : View(ctx) {
         if (home.zone == "side" || grabbing) return
         from = home.zone; if (show == null || level != "app") { level = "main"; i = 0 }
         grabbing = true
-        snap { f ->
+        // (with the live glass there is nothing to take)
+        val take: ((Bitmap?) -> Unit) -> Unit = if (home.behind.wanted) { d -> d(null) } else ::snap
+        take { f ->
             grabbing = false; back = f; next = null; mixT = 0f
             home.zone = "side"; home.paint()
             // the person tab steps aside: the panel reads as the tab growing into it (sidebar.css)
@@ -181,7 +183,7 @@ class Sidebar(ctx: Context, private val home: HomeActivity) : View(ctx) {
         val ph = h - 2 * py
         c.save(); c.translate(px, py)
         if (grad == null) grad = LinearGradient(0f, 0f, 0f, ph, intArrayOf(0x17FFFFFF, 0x08FFFFFF, 0x05FFFFFF, 0x0DFFFFFF), floatArrayOf(0f, 0.3f, 0.75f, 1f), Shader.TileMode.CLAMP)
-        face.draw(c, pw, ph, Ui.r(3.375f), px, py, 0x4D16141A, backdrop = back, gradient = grad, backdrop2 = next, mix = mixT)
+        face.draw(c, pw, ph, Ui.r(3.375f), px, py, 0x4D16141A, backdrop = back, gradient = grad, backdrop2 = next, mix = mixT, behind = home.behind.side)
         val all = rows(); var k = 0
         var y = Ui.r(1.5f); val x = Ui.r(1.5f); val rw = pw - 2 * x
         all.forEachIndexed { n, r ->

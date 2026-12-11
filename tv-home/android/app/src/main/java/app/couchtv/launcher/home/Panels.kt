@@ -34,10 +34,11 @@ class HomePanel(ctx: Context, private val home: HomeActivity) : View(ctx) {
     private var backdrop: Bitmap? = null
     fun open(k: String) {
         home.zone = "hpanel"
-        home.grab(Ui.r(1.5f), 1.2f, 0.9f) { b -> backdrop = b; kind = k; i = 0
+        fun go(b: Bitmap?) { backdrop = b; kind = k; i = 0
             // one thing playing: straight to its controls (play/pause chosen); several: the list first
             controlling = k == "media" && home.players.size == 1; ci = 1
             fade.to(1f, 0.3f); invalidate(); if (k == "media") { home.askPlaying(); post(tick) } else home.askRoom() }
+        if (home.behind.wanted) go(null) else home.grab(Ui.r(1.5f), 1.2f, 0.9f) { go(it) }
     }
     /** Back: from one player's controls to the list of them, else closed. */
     fun back() { if (kind == "media" && controlling && home.players.size > 1) { controlling = false; invalidate() } else close() }
@@ -151,7 +152,7 @@ class HomePanel(ctx: Context, private val home: HomeActivity) : View(ctx) {
     override fun onDraw(c: Canvas) {
         val k = kind ?: return
         val w = width.toFloat(); val h = height.toFloat()
-        face.draw(c, w, h, 0f, 0f, 0f, 0xB30A0A0E.toInt(), backdrop = backdrop)
+        face.draw(c, w, h, 0f, 0f, 0f, 0xB30A0A0E.toInt(), backdrop = backdrop, behind = home.behind.panel)
         val x0 = Ui.r(7.5f); val y0 = Ui.r(6f); val mainX = x0 + Ui.r(26f + 5f)
         c.drawText(L.t(when (k) { "room" -> if (home.room?.covers?.isNotEmpty() == true) "hc_lights_shade" else "hc_lights"; "climate" -> "hc_climate"; "media" -> "hc_media"; "shade" -> "hc_shade"; else -> "hc_weather" }), x0, y0 + Ui.r(2.7f), h2)
         val r = home.room

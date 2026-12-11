@@ -154,6 +154,8 @@ class RainLayer(private val home: HomeActivity) : FrameLayout(home) {
     private var r: HardwareRenderer? = null
     private var reader: ImageReader? = null
     private val node = RenderNode("rain-under")
+    /** As Glass.trimmed. */
+    fun trimmed() { try { r?.destroy(); reader?.close() } catch (e: Exception) {}; r = null; reader = null }
     private fun snapshot(views: List<View>): Bitmap? = try {
         val w = Ui.width; val h = Ui.height
         val rd = reader ?: ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2,

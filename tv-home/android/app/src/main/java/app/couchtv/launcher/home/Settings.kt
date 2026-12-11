@@ -72,7 +72,8 @@ class SettingsScreen(ctx: Context, private val home: HomeActivity) : FrameLayout
     private var backdrop: Bitmap? = null
     fun open() {
         home.zone = "settings"
-        home.grab(Ui.r(2.5f), 1.4f, 1f) { b -> backdrop = b; canvas.invalidate() }
+        backdrop = null
+        if (!home.behind.wanted) home.grab(Ui.r(2.5f), 1.4f, 1f) { b -> backdrop = b; canvas.invalidate() }
         col = "secs"; sec = 0; ri = 0; keyFocus = null; subPage = null; lift = null; confirm = null; msg = ""
         fade.to(1f, 0.3f); canvas.invalidate()
     }
@@ -454,7 +455,7 @@ class SettingsScreen(ctx: Context, private val home: HomeActivity) : FrameLayout
 
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val h = height.toFloat()
-            face.draw(c, w, h, 0f, 0f, 0f, 0xCC0A080C.toInt(), backdrop = backdrop)
+            face.draw(c, w, h, 0f, 0f, 0f, 0xCC0A080C.toInt(), backdrop = backdrop, behind = home.behind.settings)
             val sx = Ui.r(5f); val sy = Ui.r(3.75f)
             // sections
             c.drawText(L.t("set_title"), sx + Ui.r(1.25f), sy + Ui.r(2.25f + 2.9f), title)
