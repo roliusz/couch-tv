@@ -180,6 +180,8 @@ class Ha(private val ctx: Context) {
     }
 
     // ---- snow: the dashboard's Christmas mode and its three sliders (casa-v3.js _snowOpts) ----
+    /** ha.json "snow": "none": true: Christmas mode on this TV without any snow (it is redrawn all the time). */
+    val snowOff get() = cfg()?.optJSONObject("snow")?.optBoolean("none") == true
     /** ha.json "snow": "flag" (an input_boolean) and, if wanted, "fall", "melt" and "depth" (input_numbers).
      *  done(null) when it is off; not called when it could not be asked. */
     fun snowing(done: (SnowSet?) -> Unit) {

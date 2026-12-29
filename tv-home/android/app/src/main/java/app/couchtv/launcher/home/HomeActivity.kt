@@ -378,7 +378,8 @@ class HomeActivity : Activity() {
                 getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("xmas", on).apply()
                 scene.frost(on)
             }
-            glow.want(on); snow.want(s); shelf.snowSet(s, intent?.getFloatExtra("snowdeep", 0f) ?: 0f) }
+            val f = if (ha.snowOff) null else s   // a weak TV keeps the still Christmas look without the snow
+            glow.want(on); snow.want(f); shelf.snowSet(f, intent?.getFloatExtra("snowdeep", 0f) ?: 0f) }
         if (intent?.hasExtra("snow") == true) set(if (intent.getBooleanExtra("snow", false)) SnowSet(1f, 0.3f, 15f) else null)
         else ha.snowing { set(it) }
     }
