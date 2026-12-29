@@ -43,6 +43,14 @@ class KeyCatcher : AccessibilityService() {
                 .setClassName(this, "app.couchtv.launcher.home.HomeActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
         } catch (x: Exception) { android.util.Log.w("KeyCatcher", "guard: $x") }
+        // and switched off again, so the next press of Home does not show it first. Only where the
+        // home's own key was allowed before (the projector): elsewhere this would put up a question.
+        val ctx = applicationContext
+        if (app.couchtv.launcher.home.SelfAdb.everAllowed(ctx)) Thread {
+            try {
+                if (app.couchtv.launcher.home.SelfAdb.connect(ctx, 15L)) app.couchtv.launcher.home.XgimiShell.keepGoogleHomeOff(ctx)
+            } catch (x: Exception) { android.util.Log.w("KeyCatcher", "switch off: $x") }
+        }.start()
     }
     override fun onInterrupt() {}
 

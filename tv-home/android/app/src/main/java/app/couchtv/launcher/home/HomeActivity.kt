@@ -235,16 +235,21 @@ class HomeActivity : Activity() {
     private fun startExactBattery() {
         batteryPoll?.let { main.removeCallbacks(it) }
         var asked = false
-        var homeChecked = false
+        var homeChecked = 0L
         val poll = object : Runnable { override fun run() {
             io.execute {
                 val allowed = SelfAdb.everAllowed(this@HomeActivity)
                 if (!allowed && asked) return@execute   // refused or ignored: no asking again this start
                 if (!SelfAdb.connected) { asked = true; SelfAdb.connect(this@HomeActivity, if (allowed) 15L else 120L) }
+                // the Google TV home can come back at any time, and this runs for weeks: looked at every ten minutes
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (SelfAdb.connected && (homeChecked == 0L || now - homeChecked > 600_000L)) {
+                    homeChecked = now
+                    try { XgimiShell.keepGoogleHomeOff(this@HomeActivity) } catch (e: Exception) {}
+                }
                 val r = XgimiShell.read()
                 if (r != null) {
                     exactBattery = true
-                    if (!homeChecked) { homeChecked = true; try { XgimiShell.keepGoogleHomeOff(this@HomeActivity) } catch (e: Exception) {} }
                     main.post { battery.rough = false; battery.showLevel(r.first); battery.showPlugged(r.second); battery.invalidate() }
                 } else android.util.Log.i("HomeActivity", "battery: no reading (connected=${SelfAdb.connected})")
                 main.postDelayed(this, 20_000)
