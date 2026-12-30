@@ -31,6 +31,8 @@ fi
 KEEP="$ROOT/bridge/data/keep-disabled.json"
 [ "$TV_NAME" = living-room ] || KEEP="$ROOT/bridge/data/keep-disabled.$TV_NAME.json"
 if [ -f "$KEEP" ]; then echo '[]' > "$KEEP"; fi
+# fork: back first what was taken away (apply.sh REMOVE_GOOGLE_HOME=1); harmless when it is still there
+for p in $PKGS; do "$PY" "$T" shell "cmd package install-existing --user 0 $p" > /dev/null 2>&1 || true; done
 present=$("$PY" "$T" shell "pm list packages" | sed 's/package://')
 for p in $PKGS; do
   if echo "$present" | grep -qx "$p"; then

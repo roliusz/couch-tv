@@ -131,8 +131,9 @@ object XgimiShell {
 
     /** The Google TV home switched itself back on (seen after a restart): off again, as apply.sh left it. */
     fun keepGoogleHomeOff(ctx: Context) {
-        val off = SelfAdb.shell("pm list packages -d $GOOGLE_HOME") ?: return
-        if (off.contains("package:$GOOGLE_HOME")) return
+        // listed only while there and switched on (apply.sh REMOVE_GOOGLE_HOME=1 takes it away altogether)
+        val on = SelfAdb.shell("pm list packages -e --user 0 $GOOGLE_HOME") ?: return
+        if (!on.lines().any { it.trim() == "package:$GOOGLE_HOME" }) return
         // only while couch-tv is the home the household chose
         val role = SelfAdb.shell("cmd role get-role-holders android.app.role.HOME") ?: return
         if (!role.contains(ctx.packageName)) return

@@ -77,6 +77,13 @@ for p in $WANT; do
     echo "$p" >> "$LIST"
   fi
 done
+# fork: REMOVE_GOOGLE_HOME=1, for a TV where something keeps switching the Google home back on: gone
+# for this user (its data and the system's own copy stay). undo.sh puts it back.
+G=com.google.android.apps.tv.launcherx
+if [ "${REMOVE_GOOGLE_HOME:-0}" = 1 ]; then
+  echo "$present" | grep -qx "$G" && "$PY" "$T" shell "pm uninstall -k --user 0 $G"
+  grep -qx "$G" "$LIST" || echo "$G" >> "$LIST"
+fi
 WIZARD_OFF=0
 if [ "${KEEP_SETUP:-0}" != 1 ] && echo "$present" | grep -qx "$WIZARD"; then
   echo "$WIZARD" >> "$LIST"
